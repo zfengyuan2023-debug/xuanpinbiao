@@ -1,0 +1,36 @@
+name: Remove plaintext product files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Delete published plaintext data
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -r --ignore-unmatch -- files data/选品总表.csv img || true
+          # Safety: only allow deletions under files/, data/, or img/
+          bad=$(git diff --cached --name-only | awk '
+            $0 != "" && $0 !~ /^(files\/|data\/|img\/)/ { print }
+          ')
+          if [ -n "$bad" ]; then
+            echo "Refusing to commit unexpected paths:"
+            echo "$bad"
+            exit 1
+          fi
+          if git diff --cached --quiet; then
+            echo "Nothing to delete"
+            exit 0
+          fi
+          git commit -m "Remove plaintext product files from the public site"
+          git push
