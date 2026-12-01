@@ -18,16 +18,19 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rm -r --ignore-unmatch -- files data/选品总表.csv img || true
-          # Safety: only allow deletions under files/, data/, or img/
-          bad=$(git diff --cached --name-only | awk '
-            $0 != "" && $0 !~ /^(files\/|data\/|img\/)/ { print }
-          ')
-          if [ -n "$bad" ]; then
-            echo "Refusing to commit unexpected paths:"
-            echo "$bad"
-            exit 1
-          fi
+          git rm -r --ignore-unmatch -- files data img || true
+          python3 - <<'PY'
+          import subprocess, sys
+          raw = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"])
+          names = [n.decode("utf-8") for n in raw.split(b"\0") if n]
+          allowed = ("files/", "data/", "img/")
+          bad = [n for n in names if not n.startswith(allowed)]
+          if bad:
+              print("Refusing to commit unexpected paths:")
+              print("\n".join(bad))
+              sys.exit(1)
+          print(f"Staged deletions: {len(names)}")
+          PY
           if git diff --cached --quiet; then
             echo "Nothing to delete"
             exit 0
